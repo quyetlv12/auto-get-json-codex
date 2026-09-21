@@ -1,3 +1,6 @@
+import http.client
+import json
+import threading
 from pathlib import Path
 
 from gpt_tool import ensure_deps, server
@@ -29,3 +32,31 @@ def test_frozen_app_never_attempts_runtime_pip_install(monkeypatch) -> None:
     ensure_deps.ensure_deps()
 
     assert calls == []
+
+
+def test_windowed_server_logs_safely_without_standard_error(monkeypatch) -> None:
+    handler = object.__new__(server.Handler)
+    monkeypatch.setattr(server.sys, "stderr", None)
+
+    handler.log_message("%s", "request")
+
+
+def test_windowed_server_responds_without_standard_error(monkeypatch) -> None:
+    monkeypatch.setattr(server.sys, "stderr", None)
+    httpd, _ = server._bind("127.0.0.1", 0)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    connection = http.client.HTTPConnection("127.0.0.1", httpd.server_address[1], timeout=2)
+
+    try:
+        connection.request("GET", "/api/health")
+        response = connection.getresponse()
+        payload = json.loads(response.read())
+
+        assert response.status == 200
+        assert payload["ok"] is True
+    finally:
+        connection.close()
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join(timeout=2)

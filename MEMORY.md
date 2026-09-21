@@ -19,3 +19,5 @@
 - Added local build scripts plus a GitHub Actions matrix that publishes Windows and macOS artifacts on pushes to `develop`.
 - Frozen builds bundle the web UI and dependencies, skip runtime `pip`, and save generated JSON under `~/GPT-Tool/out` instead of inside the application bundle.
 - Added packaging regression tests; verified all 10 tests, Python/JavaScript/shell syntax, the local arm64 macOS build, ZIP integrity, code signature, `/api/health`, bundled static assets, and writable external output storage.
+- Fixed Windows `ERR_EMPTY_RESPONSE` in the windowed PyInstaller build: `sys.stderr` is `None` without a console, so HTTP request logging now checks stream availability before writing.
+- Added unit and live HTTP regression coverage for no-console mode; the suite now has 12 passing tests.

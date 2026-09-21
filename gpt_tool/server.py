@@ -125,7 +125,8 @@ def _read_json(handler: BaseHTTPRequestHandler) -> dict:
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:
-        sys.stderr.write("gui: " + (fmt % args) + "\n")
+        if sys.stderr is not None:
+            sys.stderr.write("gui: " + (fmt % args) + "\n")
 
     def do_GET(self) -> None:  # noqa: N802
         path = urlparse(self.path).path
