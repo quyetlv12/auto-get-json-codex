@@ -16,9 +16,20 @@ from urllib.parse import urlparse
 from gpt_tool.convert import FORMATS
 from gpt_tool.export import convert_bulk, export_bulk, outcome_dict
 
-ROOT = Path(__file__).resolve().parent.parent
-WEB = ROOT / "web"
-OUT = ROOT / "out"
+SOURCE_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _runtime_paths(*, frozen: bool, bundle_root: Path, home: Path) -> tuple[Path, Path]:
+    web = bundle_root / "web"
+    if frozen:
+        data_root = Path(os.environ.get("GPT_TOOL_DATA_DIR") or home / "GPT-Tool")
+        return web, data_root / "out"
+    return web, bundle_root / "out"
+
+
+FROZEN = bool(getattr(sys, "frozen", False))
+BUNDLE_ROOT = Path(getattr(sys, "_MEIPASS", SOURCE_ROOT))
+WEB, OUT = _runtime_paths(frozen=FROZEN, bundle_root=BUNDLE_ROOT, home=Path.home())
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("GPT_TOOL_PORT", "8765"))
 
@@ -262,9 +273,10 @@ def _bind(host: str, start_port: int, attempts: int = 20) -> tuple[ThreadingHTTP
 
 
 def main() -> None:
-    from gpt_tool.ensure_deps import ensure_deps
+    if not FROZEN:
+        from gpt_tool.ensure_deps import ensure_deps
 
-    ensure_deps()
+        ensure_deps()
     WEB.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
     httpd, port = _bind(HOST, PORT)

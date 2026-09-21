@@ -1,0 +1,59 @@
+name: Build desktop apps
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows EXE
+            os: windows-latest
+            artifact: GPT-Tool-Windows
+            path: dist/GPT-Tool.exe
+          - name: macOS App
+            os: macos-14
+            artifact: GPT-Tool-macOS-Intel
+            path: dist/GPT-Tool-macOS.zip
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: python -m pip install -U -r requirements.txt -r requirements-build.txt
+
+      - name: Run tests
+        run: python -m pytest -q
+
+      - name: Build Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/build_windows.ps1
+
+      - name: Build macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          PYTHON_BIN: python
+        run: bash scripts/build_macos.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.path }}
+          if-no-files-found: error
+          retention-days: 14

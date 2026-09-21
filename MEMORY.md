@@ -12,3 +12,10 @@
 - Added secure per-account and copy-all JSON actions to the Monitor for both Export and Convert jobs.
 - Copy endpoints address artifacts only by job/result index, restrict reads to JSON files inside `out/`, cap artifacts at 5 MB, and omit absolute file paths from browser job responses.
 - Verified copy feedback in the rendered UI, individual/all API payloads with synthetic data, JavaScript syntax, Python compilation, and the full 7-test suite.
+
+## 2026-09-21
+
+- Added PyInstaller desktop packaging for a native macOS app and standalone Windows executable.
+- Added local build scripts plus a GitHub Actions matrix that publishes Windows and macOS artifacts on pushes to `develop`.
+- Frozen builds bundle the web UI and dependencies, skip runtime `pip`, and save generated JSON under `~/GPT-Tool/out` instead of inside the application bundle.
+- Added packaging regression tests; verified all 10 tests, Python/JavaScript/shell syntax, the local arm64 macOS build, ZIP integrity, code signature, `/api/health`, bundled static assets, and writable external output storage.

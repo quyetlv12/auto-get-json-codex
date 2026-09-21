@@ -45,3 +45,25 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 pytest
 ```
+
+## Desktop builds
+
+### macOS
+
+```bash
+PYTHON_BIN=.venv/bin/python bash scripts/build_macos.sh
+```
+
+Kết quả: `dist/GPT-Tool.app` và `dist/GPT-Tool-macOS.zip`.
+
+### Windows
+
+Chạy trong PowerShell trên Windows:
+
+```powershell
+./scripts/build_windows.ps1
+```
+
+Kết quả: `dist/GPT-Tool.exe`.
+
+GitHub Actions `Build desktop apps` tự build cả Windows và macOS khi push nhánh `develop`. Bản desktop lưu JSON tại `~/GPT-Tool/out` để không ghi dữ liệu vào bên trong app bundle.

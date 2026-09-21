@@ -38,6 +38,8 @@ def chrome_supported() -> bool:
 
 
 def ensure_deps() -> None:
+    if getattr(sys, "frozen", False):
+        return
     missing = False
     try:
         import curl_cffi  # noqa: F401
