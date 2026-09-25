@@ -90,6 +90,12 @@ button.primary { padding: 0 17px; border: 1px solid var(--accent); background: v
 button.primary:hover { background: #8ce4d5; box-shadow: 0 8px 24px rgba(103, 214, 196, 0.18); transform: translateY(-1px); }
 button.ghost { padding: 0 15px; border: 1px solid var(--line); background: transparent; color: var(--muted-strong); }
 button.ghost:hover { border-color: var(--muted); color: var(--ink); }
+button.shutdown { min-height: 36px; padding: 0 12px; border: 1px solid rgba(239, 140, 135, 0.55); border-radius: 7px; background: rgba(239, 140, 135, 0.08); color: var(--danger); cursor: pointer; font-size: 13px; font-weight: 700; }
+button.shutdown:hover { border-color: var(--danger); background: rgba(239, 140, 135, 0.15); color: #ffaaa5; }
+button.shutdown:disabled { cursor: wait; opacity: 0.65; }
+button.stop-job { padding: 0 17px; border: 1px solid rgba(239, 140, 135, 0.5); background: rgba(239, 140, 135, 0.08); color: var(--danger); }
+button.stop-job:hover { border-color: var(--danger); background: rgba(239, 140, 135, 0.15); }
+button.stop-job:disabled { cursor: wait; opacity: 0.65; }
 .button-icon { margin-right: 5px; font-size: 15px; font-weight: 400; }
 svg.button-icon { width: 18px; height: 18px; vertical-align: -4px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2; }
 button.primary:disabled { opacity: 0.55; cursor: wait; transform: none; }
@@ -115,12 +121,14 @@ button.primary:disabled { opacity: 0.55; cursor: wait; transform: none; }
 .log-row.run .dot { background: var(--accent); box-shadow: 0 0 0 4px rgba(103, 214, 196, 0.1); }
 .log-row.ok .dot { background: var(--ok); }
 .log-row.fail .dot { background: var(--danger); }
+.log-row.cancelled .dot { background: var(--muted); }
 .email { overflow: hidden; color: var(--muted-strong); font-family: var(--mono); text-overflow: ellipsis; white-space: nowrap; }
 .meta { margin-top: 4px; color: var(--muted); font-size: 13px; word-break: break-word; }
 .pill { align-self: start; padding: 5px 8px; border-radius: 4px; background: rgba(137, 168, 167, 0.09); color: var(--muted); font-family: var(--mono); font-size: 12px; letter-spacing: 0.05em; text-transform: uppercase; white-space: nowrap; }
 .log-row.run .pill { background: rgba(103, 214, 196, 0.1); color: var(--accent); }
 .log-row.ok .pill { background: rgba(134, 215, 163, 0.1); color: var(--ok); }
 .log-row.fail .pill { background: rgba(239, 140, 135, 0.1); color: var(--danger); }
+.log-row.cancelled .pill { background: rgba(183, 197, 196, 0.09); color: var(--muted); }
 .row-actions { display: flex; align-items: center; gap: 7px; }
 .log-banner { margin: 14px 0 0; color: var(--danger); font-size: 14px; }
 .spinner { width: 12px; height: 12px; flex: 0 0 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; }

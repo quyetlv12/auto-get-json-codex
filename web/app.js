@@ -1,7 +1,7 @@
 const FORMATS = [
-  ["sub2api", "sub2api"],
   ["cockpit", "Cockpit"],
   ["9router", "9router"],
+  ["sub2api", "sub2api"],
 ];
 
 const FORMAT_CONFIRMATION = {
@@ -18,6 +18,7 @@ const STEP_LABEL = {
   refresh: "đang refresh token",
   export: "đang ghi JSON",
   done: "xong",
+  cancelled: "đã dừng",
 };
 
 const STORE_KEY = "gpt-tool-ui";
@@ -113,7 +114,7 @@ function applyJob(running, results) {
     finished.add(key);
     rows.set(key, {
       email: item.email,
-      state: item.ok ? "ok" : "fail",
+      state: item.cancelled ? "cancelled" : item.ok ? "ok" : "fail",
       step: item.ok ? "done" : item.step || "fail",
       path: item.path,
       error: item.error,
@@ -149,7 +150,8 @@ function renderLog(total, busy) {
   const items = [...rows.values()];
   const ok = items.filter((row) => row.state === "ok").length;
   const fail = items.filter((row) => row.state === "fail").length;
-  const done = ok + fail;
+  const cancelled = items.filter((row) => row.state === "cancelled").length;
+  const done = ok + fail + cancelled;
   const all = total || items.length;
   document.getElementById("log-spinner").hidden = !busy;
   const progress = document.getElementById("log-progress");
@@ -159,8 +161,9 @@ function renderLog(total, busy) {
   const summary = document.getElementById("live-summary");
   const running = items.filter((row) => row.state === "run").length;
   const slots = clampWorkers(document.getElementById("workers").value);
-  if (busy) summary.textContent = `${done}/${all} · ${running}/${slots} worker · ${ok} OK · ${fail} lỗi`;
-  else if (all) summary.textContent = `Xong ${done}/${all} · ${ok} OK · ${fail} lỗi`;
+  const stopped = cancelled ? ` · ${cancelled} đã dừng` : "";
+  if (busy) summary.textContent = `${done}/${all} · ${running}/${slots} worker · ${ok} OK · ${fail} lỗi${stopped}`;
+  else if (all) summary.textContent = `Xong ${done}/${all} · ${ok} OK · ${fail} lỗi${stopped}`;
   else summary.textContent = "Chưa chạy.";
   const copyAll = document.getElementById("copy-all");
   copyAll.hidden = busy || !currentJobId || ok === 0;
@@ -246,16 +249,32 @@ document.querySelectorAll(".tabs button").forEach((btn) => {
 });
 
 const runExport = document.getElementById("run-export");
+const RUN_BUTTON_HTML = runExport.innerHTML;
+const STOP_BUTTON_HTML = '<svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6" y="6" width="12" height="12" rx="1"></rect></svg>Dừng tiến trình';
+
+function setRunButton(busy, stopping = false) {
+  runExport.classList.toggle("primary", !busy);
+  runExport.classList.toggle("stop-job", busy);
+  runExport.dataset.action = busy ? "stop" : "run";
+  runExport.disabled = stopping || (busy && !currentJobId);
+  runExport.innerHTML = busy ? (stopping ? "Đang dừng..." : STOP_BUTTON_HTML) : RUN_BUTTON_HTML;
+}
+
+setRunButton(false);
 
 document.getElementById("run-export").addEventListener("click", async () => {
+  if (runExport.dataset.action === "stop") {
+    await stopCurrentJob();
+    return;
+  }
   const format = selectedFormat();
   if (!format) {
     setStatus("Chọn định dạng ở bước 1 trước khi chạy.", "err");
     return;
   }
   savePrefs();
-  runExport.disabled = true;
   currentJobId = null;
+  setRunButton(true);
   seedRows(document.getElementById("lines").value);
   renderLog(rows.size, true);
   setStatus("");
@@ -273,13 +292,15 @@ document.getElementById("run-export").addEventListener("click", async () => {
   });
   const data = await res.json();
   if (!res.ok) {
-    runExport.disabled = false;
+    setRunButton(false);
     renderLog(rows.size, false);
     setStatus(data.error || "export lỗi", "err");
     return;
   }
   const id = data.id;
   currentJobId = id;
+  setRunButton(true);
+  renderLog(rows.size, true);
   const poll = async () => {
     const job = await (await fetch("/api/jobs/" + id)).json();
     const results = job.results || [];
@@ -290,13 +311,14 @@ document.getElementById("run-export").addEventListener("click", async () => {
       setTimeout(poll, 400);
       return;
     }
-    runExport.disabled = false;
+    setRunButton(false);
     const integrationErrors = [job.cockpit?.error, job.nine_router?.error].filter(Boolean);
     const integrationSuccess = [
       job.cockpit?.sent && `Cockpit: ${job.cockpit.count}`,
       job.nine_router?.sent && `9Router: ${job.nine_router.count}`,
     ].filter(Boolean);
-    if (job.error) setStatus(job.error, "err");
+    if (job.cancelled) setStatus("Đã dừng các tiến trình.", "ok");
+    else if (job.error) setStatus(job.error, "err");
     else if (integrationErrors.length) setStatus(integrationErrors.join(" · "), "err");
     else if (integrationSuccess.length) setStatus(`Đã nhập tự động — ${integrationSuccess.join(" · ")}.`, "ok");
   };
@@ -332,6 +354,38 @@ document.getElementById("run-convert").addEventListener("click", async () => {
 document.getElementById("open-out").addEventListener("click", async () => {
   await fetch("/api/open-out", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
 });
+
+document.getElementById("shutdown-tool").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const res = await fetch("/api/shutdown", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    if (!res.ok) throw new Error("Không thể tắt tool");
+    button.textContent = "Đã tắt";
+    document.querySelector(".workspace-status").textContent = "stopped";
+    setStatus("Tool đã tắt. Bạn có thể đóng tab.", "ok");
+  } catch (error) {
+    button.disabled = false;
+    setStatus(error.message || "Không thể tắt tool", "err");
+  }
+});
+
+async function stopCurrentJob() {
+  if (!currentJobId) return;
+  setRunButton(true, true);
+  try {
+    const res = await fetch(`/api/jobs/${encodeURIComponent(currentJobId)}/stop`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    if (!res.ok) throw new Error("Không thể dừng tiến trình");
+    setStatus("Đang dừng các tiến trình...", "");
+  } catch (error) {
+    setRunButton(true);
+    setStatus(error.message || "Không thể dừng tiến trình", "err");
+  }
+}
 
 document.getElementById("line-log").addEventListener("click", (event) => {
   const button = event.target.closest(".copy-json");

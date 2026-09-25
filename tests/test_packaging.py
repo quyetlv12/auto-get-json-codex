@@ -60,3 +60,58 @@ def test_windowed_server_responds_without_standard_error(monkeypatch) -> None:
         httpd.shutdown()
         httpd.server_close()
         thread.join(timeout=2)
+
+
+def test_shutdown_endpoint_stops_server() -> None:
+    httpd, _ = server._bind("127.0.0.1", 0)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    port = httpd.server_address[1]
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+
+    try:
+        connection.request(
+            "POST",
+            "/api/shutdown",
+            body="{}",
+            headers={"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{port}"},
+        )
+        response = connection.getresponse()
+        payload = json.loads(response.read())
+        thread.join(timeout=2)
+
+        assert response.status == 200
+        assert payload == {"ok": True}
+        assert not thread.is_alive()
+    finally:
+        connection.close()
+        if thread.is_alive():
+            httpd.shutdown()
+        httpd.server_close()
+        thread.join(timeout=2)
+
+
+def test_shutdown_endpoint_rejects_cross_origin_request() -> None:
+    httpd, _ = server._bind("127.0.0.1", 0)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    connection = http.client.HTTPConnection("127.0.0.1", httpd.server_address[1], timeout=2)
+
+    try:
+        connection.request(
+            "POST",
+            "/api/shutdown",
+            body="{}",
+            headers={"Content-Type": "application/json", "Origin": "https://example.com"},
+        )
+        response = connection.getresponse()
+        payload = json.loads(response.read())
+
+        assert response.status == 403
+        assert payload == {"error": "forbidden"}
+        assert thread.is_alive()
+    finally:
+        connection.close()
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join(timeout=2)

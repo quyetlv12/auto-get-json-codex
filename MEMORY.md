@@ -51,3 +51,12 @@
 - Kept the confirmation read-only so it cannot reintroduce simultaneous imports; verified all three live states, 26 tests, and zero browser console warnings/errors.
 - Removed the token confirmation dialog from `Chạy tool`; clicking now starts the export immediately while preserving format validation, button locking, job polling, and backend token protections.
 - Added a no-confirm regression assertion; verified 26 tests and a live empty run with no dialog or browser console warnings/errors.
+- Built the Windows x86-64 executable from commit `36d4811` via GitHub Actions and extracted it to `dist/GPT-Tool.exe`.
+- Verified the workflow succeeded, the artifact ZIP digest matched GitHub, the archive passed integrity checks, and the output is a non-empty PE32+ Windows GUI executable.
+- Rebuilt commit `36d4811` as workflow attempt #2 and replaced `dist/GPT-Tool.exe`; verified the new artifact digest, ZIP integrity, and PE32+ x86-64 output.
+- Added a persistent `Tắt tool` action beside the ready status; it calls a same-origin-only shutdown endpoint, shows the stopped state, and cleanly exits the local server.
+- Added UI, server-stop, and cross-origin regression coverage; verified the rendered desktop control, live one-click shutdown, Python/JavaScript syntax, and all 29 tests.
+- Added a Monitor-level `Dừng tiến trình` action for active export jobs with cooperative cancellation across queued accounts and subsequent HTTP steps; completed accounts remain intact and automatic Cockpit/9Router delivery is skipped after cancellation.
+- Added same-origin job-stop API protection, cancelled row/progress states, and cancellation tests; verified the full three-state UI flow (`Dừng` → `Đang dừng` → `Đã dừng`), live server continuity, syntax checks, and all 33 tests.
+- Reordered the three destinations to Cockpit → 9router → sub2api while keeping Cockpit as the default; verified the rendered order, selected state, JavaScript/Python syntax, and all 33 tests.
+- Moved job cancellation into the primary action: `Chạy tool` now becomes the red `Dừng tiến trình` button while an export is active, shows `Đang dừng...` after cancellation is requested, and returns to its run state when finished; removed the duplicate Monitor stop button and verified all 33 tests plus the live button states.

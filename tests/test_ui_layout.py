@@ -55,3 +55,27 @@ def test_workers_control_is_in_workspace_header() -> None:
     assert html.index('id="workers"') < html.index('id="tab-export"')
     assert 'class="workspace-header-actions"' in html
     assert 'class="control-row"' not in html
+
+
+def test_workspace_has_one_click_shutdown_action() -> None:
+    html = (Path(__file__).parents[1] / "web" / "index.html").read_text(encoding="utf-8")
+    source = (Path(__file__).parents[1] / "web" / "app.js").read_text(encoding="utf-8")
+    shutdown = re.search(r'<button[^>]+id="shutdown-tool"[^>]*>(.*?)</button>', html).group(1)
+
+    assert "Tắt tool" in shutdown and "<svg" in shutdown
+    assert html.index('id="shutdown-tool"') < html.index('id="tab-export"')
+    assert 'fetch("/api/shutdown", { method: "POST"' in source
+
+
+def test_run_button_becomes_running_job_stop_action() -> None:
+    html = (Path(__file__).parents[1] / "web" / "index.html").read_text(encoding="utf-8")
+    source = (Path(__file__).parents[1] / "web" / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="stop-job"' not in html
+    assert 'const RUN_BUTTON_HTML = runExport.innerHTML;' in source
+    assert 'runExport.dataset.action = busy ? "stop" : "run";' in source
+    assert 'Dừng tiến trình' in source
+    assert 'if (runExport.dataset.action === "stop")' in source
+    assert 'fetch(`/api/jobs/${encodeURIComponent(currentJobId)}/stop`' in source
+    assert 'const cancelled = items.filter((row) => row.state === "cancelled").length;' in source
+    assert "const done = ok + fail + cancelled;" in source

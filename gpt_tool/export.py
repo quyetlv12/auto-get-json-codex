@@ -26,6 +26,7 @@ class Outcome:
     index: int | None = None
     cockpit_payload: object | None = None
     nine_router_payload: object | None = None
+    cancelled: bool = False
 
 
 def write_json(out_dir: Path, email: str, body: object) -> Path:
@@ -62,6 +63,7 @@ def export_one(
     index: int | None = None,
     cockpit_import: bool = False,
     nine_router_import: bool = False,
+    cancel_event=None,
 ) -> Outcome:
     def step(email: str, name: str) -> None:
         if on_step:
@@ -70,10 +72,15 @@ def export_one(
     def done(email: str, ok: bool, **kwargs) -> Outcome:
         return Outcome(email=email, ok=ok, index=index, **kwargs)
 
+    def cancelled(email: str) -> Outcome:
+        return done(email, False, error="Đã dừng", step="cancelled", cancelled=True)
+
     fmt = fmt.lower().strip()
     if fmt not in FORMATS:
         return done("", False, error=f"unknown format: {fmt}", step="parse")
     email = peek_email(raw_line)
+    if cancel_event is not None and cancel_event.is_set():
+        return cancelled(email)
     step(email, "parse")
     try:
         creds = parse_line(raw_line)
@@ -83,10 +90,16 @@ def export_one(
     if creds is None:
         return done(email, False, error="empty or comment line", step="parse")
     email = creds.email
+    if cancel_event is not None and cancel_event.is_set():
+        return cancelled(email)
     step(email, "oauth")
     try:
-        bundle, session = login_keep_session(creds, proxy)
+        bundle, session = login_keep_session(creds, proxy, cancel_event=cancel_event)
+        if cancel_event is not None and cancel_event.is_set():
+            return cancelled(email)
         tokens = oauth_codex_rt_exchange(session, bundle.device_id, creds)
+    except InterruptedError:
+        return cancelled(email)
     except LoginError as exc:
         append_failed(out_dir, email, "login", str(exc))
         return done(email, False, error=str(exc), step="login")
@@ -97,13 +110,19 @@ def export_one(
         append_failed(out_dir, email, "oauth", str(exc))
         return done(email, False, error=str(exc), step="oauth")
     rt = tokens.refresh_token or ""
+    if cancel_event is not None and cancel_event.is_set():
+        return cancelled(email)
     step(email, "refresh")
     try:
-        refreshed = refresh_codex_token(rt, proxy)
+        refreshed = refresh_codex_token(rt, proxy, cancel_event=cancel_event)
+    except InterruptedError:
+        return cancelled(email)
     except OAuthError as exc:
         append_failed(out_dir, email, "refresh", str(exc))
         return done(email, False, error=str(exc), step="refresh")
     step(email, "export")
+    if cancel_event is not None and cancel_event.is_set():
+        return cancelled(email)
     try:
         access = refreshed.access_token or ""
         rt_final = refreshed.refresh_token or rt
@@ -143,6 +162,7 @@ def export_bulk(
     on_step=None,
     cockpit_import: bool = False,
     nine_router_import: bool = False,
+    cancel_event=None,
 ) -> list[Outcome]:
     out = out_dir or DEFAULT_OUT
     workers = max(1, min(8, int(workers or 2)))
@@ -151,6 +171,15 @@ def export_bulk(
 
     def run_line(index: int, line: str) -> Outcome:
         email = peek_email(line)
+        if cancel_event is not None and cancel_event.is_set():
+            return Outcome(
+                email=email,
+                ok=False,
+                error="Đã dừng",
+                step="cancelled",
+                index=index,
+                cancelled=True,
+            )
         if on_step:
             on_step(email, "queued", index)
         return export_one(
@@ -162,6 +191,7 @@ def export_bulk(
             index=index,
             cockpit_import=cockpit_import,
             nine_router_import=nine_router_import,
+            cancel_event=cancel_event,
         )
 
     with ThreadPoolExecutor(max_workers=workers) as pool:

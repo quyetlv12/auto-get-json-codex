@@ -77,7 +77,7 @@ LOGIN_UA = _ua_for(_chrome_major(IMPERSONATE))
 SEC_CH_UA = _sec_ch_ua_for(_chrome_major(IMPERSONATE))
 
 
-def _decorate(session: requests.Session, timeout: int, proxy: str | None) -> requests.Session:
+def _decorate(session: requests.Session, timeout: int, proxy: str | None, cancel_event=None) -> requests.Session:
     session.headers["User-Agent"] = LOGIN_UA
     session.headers["sec-ch-ua"] = SEC_CH_UA
     session.headers["sec-ch-ua-mobile"] = "?0"
@@ -88,10 +88,19 @@ def _decorate(session: requests.Session, timeout: int, proxy: str | None) -> req
     if proxy and proxy.strip():
         p = proxy.strip()
         session.proxies = {"http": p, "https": p}
+    if cancel_event is not None:
+        request = session.request
+
+        def cancellable_request(*args, **kwargs):
+            if cancel_event.is_set():
+                raise InterruptedError("Đã dừng")
+            return request(*args, **kwargs)
+
+        session.request = cancellable_request
     return session
 
 
-def build_client(proxy: str | None = None, timeout: int = DEFAULT_TIMEOUT) -> requests.Session:
+def build_client(proxy: str | None = None, timeout: int = DEFAULT_TIMEOUT, cancel_event=None) -> requests.Session:
     last_err: Exception | None = None
     tried = []
     for name in (IMPERSONATE, *_IMPERSONATE_PREF):
@@ -104,7 +113,7 @@ def build_client(proxy: str | None = None, timeout: int = DEFAULT_TIMEOUT) -> re
             last_err = exc
             continue
         _apply_profile(name)
-        return _decorate(session, timeout, proxy)
+        return _decorate(session, timeout, proxy, cancel_event)
     raise last_err or RuntimeError("no supported chrome impersonate")
 
 

@@ -38,6 +38,7 @@ HOST = "127.0.0.1"
 PORT = int(os.environ.get("GPT_TOOL_PORT", "8765"))
 
 _jobs: dict[str, dict] = {}
+_job_cancellations: dict[str, threading.Event] = {}
 _cockpit_imports: dict[str, list[object]] = {}
 _lock = threading.Lock()
 MAX_ARTIFACT_BYTES = 5 * 1024 * 1024
@@ -264,6 +265,12 @@ def _read_json(handler: BaseHTTPRequestHandler) -> dict:
     return json.loads(raw.decode("utf-8") or "{}")
 
 
+def _origin_allowed(handler: BaseHTTPRequestHandler) -> bool:
+    origin = handler.headers.get("Origin")
+    port = handler.server.server_address[1]
+    return not origin or origin in {f"http://{HOST}:{port}", f"http://localhost:{port}"}
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:
         if sys.stderr is not None:
@@ -322,6 +329,29 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         path = urlparse(self.path).path
+        if path == "/api/shutdown":
+            if not _origin_allowed(self):
+                _json(self, 403, {"error": "forbidden"})
+                return
+            _json(self, 200, {"ok": True})
+            self.server.shutdown()
+            return
+        parts = path.strip("/").split("/")
+        if len(parts) == 4 and parts[:2] == ["api", "jobs"] and parts[3] == "stop":
+            if not _origin_allowed(self):
+                _json(self, 403, {"error": "forbidden"})
+                return
+            with _lock:
+                job = _jobs.get(parts[2])
+                cancel_event = _job_cancellations.get(parts[2])
+                if job and cancel_event:
+                    job["cancelling"] = True
+                    cancel_event.set()
+            if not job or not cancel_event:
+                _json(self, 404, {"error": "job not found"})
+                return
+            _json(self, 200, {"ok": True})
+            return
         try:
             body = _read_json(self)
         except json.JSONDecodeError:
@@ -363,6 +393,7 @@ class Handler(BaseHTTPRequestHandler):
             job_id = uuid.uuid4().hex[:12]
             jobs = [ln for ln in lines if ln.strip() and not ln.strip().startswith("#")]
             base_url = f"http://{HOST}:{self.server.server_address[1]}"
+            cancel_event = threading.Event()
             with _lock:
                 _jobs[job_id] = {
                     "id": job_id,
@@ -372,6 +403,8 @@ class Handler(BaseHTTPRequestHandler):
                     "total": len(jobs),
                     "workers": workers,
                     "error": None,
+                    "cancelling": False,
+                    "cancelled": False,
                     "cockpit": {"enabled": cockpit_import, "sent": False, "count": 0, "error": None},
                     "nine_router": {
                         "enabled": nine_router_import,
@@ -381,6 +414,7 @@ class Handler(BaseHTTPRequestHandler):
                         "error": None,
                     },
                 }
+                _job_cancellations[job_id] = cancel_event
 
             def run() -> None:
                 def on_step(email: str, step: str, index=None) -> None:
@@ -407,10 +441,11 @@ class Handler(BaseHTTPRequestHandler):
                         on_step,
                         cockpit_import=cockpit_import,
                         nine_router_import=nine_router_import,
+                        cancel_event=cancel_event,
                     )
-                    if cockpit_import:
+                    if cockpit_import and not cancel_event.is_set():
                         _send_job_to_cockpit(job_id, base_url)
-                    if nine_router_import:
+                    if nine_router_import and not cancel_event.is_set():
                         _send_job_to_nine_router(job_id)
                 except Exception as exc:
                     with _lock:
@@ -418,7 +453,9 @@ class Handler(BaseHTTPRequestHandler):
                 finally:
                     with _lock:
                         _jobs[job_id]["done"] = True
+                        _jobs[job_id]["cancelled"] = cancel_event.is_set()
                         _jobs[job_id]["running"] = {}
+                        _job_cancellations.pop(job_id, None)
 
             threading.Thread(target=run, daemon=True).start()
             _json(self, 200, {"id": job_id})

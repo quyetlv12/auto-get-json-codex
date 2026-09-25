@@ -326,12 +326,12 @@ def submit_auth_password_mfa(session, creds: Credentials, device_id: str) -> dic
     return {"continue_url": continue_url, "payload": payload}
 
 
-def login_keep_session(creds: Credentials, proxy: str | None = None) -> tuple[SessionBundle, Any]:
+def login_keep_session(creds: Credentials, proxy: str | None = None, cancel_event=None) -> tuple[SessionBundle, Any]:
     from gpt_tool.oauth import oauth_codex_with_password
 
     last_err: Exception | None = None
     for attempt in range(3):
-        session = build_client(proxy)
+        session = build_client(proxy, cancel_event=cancel_event)
         device_id = str(uuid.uuid4())
         try:
             tokens = oauth_codex_with_password(session, creds, device_id)
@@ -344,16 +344,22 @@ def login_keep_session(creds: Credentials, proxy: str | None = None) -> tuple[Se
                 cookies={},
             )
             return bundle, session
+        except InterruptedError:
+            raise
         except LoginError as exc:
             last_err = exc
             msg = str(exc).lower()
             retryable = "invalid_state" in msg or "authorize/continue http 409" in msg
             if not retryable or attempt == 2:
                 raise LoginError(exc.kind, redact(str(exc))) from exc
-            time.sleep(2)
+            if cancel_event is not None and cancel_event.wait(2):
+                raise InterruptedError("Đã dừng")
+            time.sleep(0 if cancel_event is not None else 2)
         except Exception as exc:
             last_err = LoginError("network", redact(str(exc)))
             if attempt == 2:
                 raise last_err from exc
-            time.sleep(2)
+            if cancel_event is not None and cancel_event.wait(2):
+                raise InterruptedError("Đã dừng")
+            time.sleep(0 if cancel_event is not None else 2)
     raise last_err or LoginError("network", "login failed")

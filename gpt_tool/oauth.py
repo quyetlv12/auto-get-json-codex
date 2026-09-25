@@ -347,13 +347,13 @@ def exchange_codex_callback_code(
     )
 
 
-def refresh_codex_token(refresh_token: str, proxy: str | None = None) -> CodexTokens:
+def refresh_codex_token(refresh_token: str, proxy: str | None = None, cancel_event=None) -> CodexTokens:
     from gpt_tool.http_client import build_client
 
     rt = refresh_token.strip()
     if not rt:
         raise OAuthError("missing refresh_token")
-    session = build_client(proxy)
+    session = build_client(proxy, cancel_event=cancel_event)
     headers = chrome_xhr_headers(
         "https://auth.openai.com/",
         "https://auth.openai.com",

@@ -8,9 +8,9 @@ def test_ui_keeps_three_formats_and_defaults_to_cockpit() -> None:
     formats_block = source.split("];", 1)[0]
 
     assert re.findall(r'\["([^"]+)", "([^"]+)"\]', formats_block) == [
-        ("sub2api", "sub2api"),
         ("cockpit", "Cockpit"),
         ("9router", "9router"),
+        ("sub2api", "sub2api"),
     ]
     assert 'const defaultFormat = FORMATS.some(([id]) => id === prefs.format) ? prefs.format : "cockpit";' in source
     assert 'cockpit_import: format === "cockpit"' in source
