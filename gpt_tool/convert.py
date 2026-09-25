@@ -436,6 +436,7 @@ def convert_record(record: dict[str, Any], now: datetime | None = None) -> dict[
         {
             "accessToken": access_token,
             "refreshToken": refresh_token,
+            "idToken": id_token,
             "expiresAt": expires_at,
             "testStatus": first_non_empty(record.get("testStatus"), record.get("test_status"), "active"),
             "expiresIn": expires_in,

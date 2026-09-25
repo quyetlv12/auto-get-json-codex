@@ -1,12 +1,14 @@
 const FORMATS = [
-  ["cpa", "CPA"],
-  ["codex", "Codex auth.json"],
   ["sub2api", "sub2api"],
   ["cockpit", "Cockpit"],
   ["9router", "9router"],
-  ["axonhub", "AxonHub"],
-  ["codexmanager", "Codex-Manager"],
 ];
+
+const FORMAT_CONFIRMATION = {
+  sub2api: "Xuất JSON sub2api",
+  cockpit: "Tự nhập vào Cockpit",
+  "9router": "Tự thêm vào 9Router",
+};
 
 const STEP_LABEL = {
   queued: "đang chờ worker",
@@ -54,13 +56,15 @@ FORMATS.forEach(([id, label]) => {
 });
 
 const prefs = loadPrefs();
-if (prefs.format) {
-  const radio = document.querySelector(`input[name="fmt"][value="${prefs.format}"]`);
-  if (radio) radio.checked = true;
-}
+const defaultFormat = FORMATS.some(([id]) => id === prefs.format) ? prefs.format : "cockpit";
+document.querySelector(`input[name="fmt"][value="${defaultFormat}"]`).checked = true;
 if (prefs.proxy) document.getElementById("proxy").value = prefs.proxy;
 document.getElementById("workers").value = clampWorkers(prefs.workers ?? document.getElementById("workers").value);
-document.getElementById("formats").addEventListener("change", savePrefs);
+updateFormatConfirmation();
+document.getElementById("formats").addEventListener("change", () => {
+  updateFormatConfirmation();
+  savePrefs();
+});
 document.getElementById("proxy").addEventListener("change", savePrefs);
 document.getElementById("workers").addEventListener("change", () => {
   document.getElementById("workers").value = clampWorkers(document.getElementById("workers").value);
@@ -70,6 +74,10 @@ document.getElementById("workers").addEventListener("change", () => {
 function selectedFormat() {
   const el = document.querySelector('input[name="fmt"]:checked');
   return el ? el.value : "";
+}
+
+function updateFormatConfirmation() {
+  document.getElementById("format-confirmation-text").textContent = FORMAT_CONFIRMATION[selectedFormat()] || "";
 }
 
 const rows = new Map();
@@ -110,6 +118,9 @@ function applyJob(running, results) {
       path: item.path,
       error: item.error,
       copyable: !!item.copyable,
+      cockpitSent: !!item.cockpit_sent,
+      nineRouterSent: !!item.nine_router_sent,
+      nineRouterError: item.nine_router_error,
       index: item.index != null ? item.index : i,
     });
   });
@@ -156,7 +167,9 @@ function renderLog(total, busy) {
   list.innerHTML = items
     .map((row) => {
       const pill = STEP_LABEL[row.step] || row.step || "";
-      const detail = row.state === "ok" ? "JSON sẵn sàng" : row.error || "";
+      const detail = row.state === "ok"
+        ? ["JSON sẵn sàng", row.cockpitSent && "Đã gửi Cockpit", row.nineRouterSent && "Đã thêm 9Router", row.nineRouterError].filter(Boolean).join(" · ")
+        : row.error || "";
       const copyButton = row.state === "ok" && row.copyable
         ? `<button type="button" class="copy-json" data-index="${row.index}" aria-label="Copy JSON ${escapeHtml(row.email)}">Copy JSON</button>`
         : "";
@@ -240,7 +253,6 @@ document.getElementById("run-export").addEventListener("click", async () => {
     setStatus("Chọn định dạng ở bước 1 trước khi chạy.", "err");
     return;
   }
-  if (!confirm("Token xuất ra là mật khẩu đăng nhập. Chỉ dùng trên máy của bạn. Tiếp tục?")) return;
   savePrefs();
   runExport.disabled = true;
   currentJobId = null;
@@ -255,6 +267,8 @@ document.getElementById("run-export").addEventListener("click", async () => {
       lines: document.getElementById("lines").value,
       proxy: document.getElementById("proxy").value,
       workers: clampWorkers(document.getElementById("workers").value),
+      cockpit_import: format === "cockpit",
+      nine_router_import: format === "9router",
     }),
   });
   const data = await res.json();
@@ -277,7 +291,14 @@ document.getElementById("run-export").addEventListener("click", async () => {
       return;
     }
     runExport.disabled = false;
+    const integrationErrors = [job.cockpit?.error, job.nine_router?.error].filter(Boolean);
+    const integrationSuccess = [
+      job.cockpit?.sent && `Cockpit: ${job.cockpit.count}`,
+      job.nine_router?.sent && `9Router: ${job.nine_router.count}`,
+    ].filter(Boolean);
     if (job.error) setStatus(job.error, "err");
+    else if (integrationErrors.length) setStatus(integrationErrors.join(" · "), "err");
+    else if (integrationSuccess.length) setStatus(`Đã nhập tự động — ${integrationSuccess.join(" · ")}.`, "ok");
   };
   poll();
 });

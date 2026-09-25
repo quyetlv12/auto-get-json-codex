@@ -21,3 +21,33 @@
 - Added packaging regression tests; verified all 10 tests, Python/JavaScript/shell syntax, the local arm64 macOS build, ZIP integrity, code signature, `/api/health`, bundled static assets, and writable external output storage.
 - Fixed Windows `ERR_EMPTY_RESPONSE` in the windowed PyInstaller build: `sys.stderr` is `None` without a console, so HTTP request logging now checks stream availability before writing.
 - Added unit and live HTTP regression coverage for no-console mode; the suite now has 12 passing tests.
+
+## 2026-09-25
+
+- Added optional automatic Cockpit Tools import after a successful Codex export; the option is enabled by default and remembered locally.
+- Uses Cockpit's supported `cockpit-tools://provider-import` deep link with a random, single-use loopback bundle URL, so account tokens are not embedded in the deep link or browser job response.
+- Added per-account Cockpit delivery state and a final batch status in the UI while preserving the selected JSON export format.
+- Added Cockpit security/regression tests; verified 14 tests, Python compilation, JavaScript syntax, shell syntax, and the rendered checkbox state.
+- Added optional automatic 9Router import through its official Codex bulk-import route (9Router 0.4.80+), using the same machine-local CLI authentication files as the 9Router CLI.
+- 9Router import is enabled by default, reports batch and per-account results, keeps token payloads out of browser responses, and never stores or displays the local CLI secret.
+- Added `idToken` to the 9Router export payload and 9Router success/error/security tests; the suite now has 18 tests.
+- Reduced the visible export formats to sub2api, Cockpit, and 9router; Cockpit is now selected whenever there is no valid saved choice, including after older formats were previously stored.
+- Added a UI-format regression test and verified the rendered three-option radio group with Cockpit active; the suite now has 19 tests.
+- Expanded the desktop layout from a fixed 1180px container to near full viewport width, widened the sidebar/workspace spacing, and raised the interface type scale for readability while preserving narrow-screen breakpoints.
+- Added a full-width/type-size regression test and verified the rendered desktop layout; the suite now has 20 tests.
+- Made the selected output format the single source of truth for automatic delivery: Cockpit imports only to Cockpit, 9router imports only to 9Router, and sub2api only writes JSON.
+- Removed both auto-import checkboxes and their saved UI state; verified 20 tests, Python compilation, JavaScript syntax, the rendered three-option UI, and zero browser console warnings/errors.
+- Increased dark-theme text contrast: primary text is white, secondary/strong text and placeholders are brighter, and the footer now reuses the readable muted token.
+- Added a contrast regression test; verified 21 tests and the rendered UI with no browser console warnings/errors.
+- Renamed the export actions to `Chạy tool` and `Mở file hệ thống`, replacing both arrow glyphs with inline play/folder SVG icons while preserving button behavior.
+- Added a button-content regression test; verified 22 tests and the rendered controls with no browser console warnings/errors.
+- Hid the optional Proxy field while retaining its empty DOM input for the existing JavaScript/backend contract, and renamed `Workers` to `Số luồng`.
+- Added a hidden-control regression check, including a global `[hidden]` CSS guard; verified 23 tests and the rendered UI with no console warnings/errors.
+- Renamed the browser tab to `shoptaikhoan - auto import` and added an embedded mint shopping-bag SVG favicon, avoiding extra asset/server handling.
+- Added a browser-branding regression test; verified 24 tests, the live tab title, and no browser console warnings/errors.
+- Moved the compact `Số luồng` control into the workspace header beside `READY`, removing the old lower control row while preserving the input ID, value, and limits.
+- Added a placement regression test; verified 25 tests plus desktop/mobile rendered layouts with no browser console warnings/errors.
+- Added a visible checked destination confirmation that changes with the selected format: sub2api exports JSON, Cockpit imports to Cockpit, and 9router imports to 9Router.
+- Kept the confirmation read-only so it cannot reintroduce simultaneous imports; verified all three live states, 26 tests, and zero browser console warnings/errors.
+- Removed the token confirmation dialog from `Chạy tool`; clicking now starts the export immediately while preserving format validation, button locking, job polling, and backend token protections.
+- Added a no-confirm regression assertion; verified 26 tests and a live empty run with no dialog or browser console warnings/errors.

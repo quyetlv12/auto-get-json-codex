@@ -24,6 +24,8 @@ class Outcome:
     error: str | None = None
     step: str | None = None
     index: int | None = None
+    cockpit_payload: object | None = None
+    nine_router_payload: object | None = None
 
 
 def write_json(out_dir: Path, email: str, body: object) -> Path:
@@ -58,6 +60,8 @@ def export_one(
     proxy: str | None = None,
     on_step=None,
     index: int | None = None,
+    cockpit_import: bool = False,
+    nine_router_import: bool = False,
 ) -> Outcome:
     def step(email: str, name: str) -> None:
         if on_step:
@@ -114,10 +118,19 @@ def export_one(
         )
         body = convert_canonical(canonical, fmt)
         path = write_json(out_dir, email, body)
+        cockpit_payload = convert_canonical(canonical, "cockpit") if cockpit_import else None
+        nine_router_payload = convert_canonical(canonical, "9router") if nine_router_import else None
     except Exception as exc:
         append_failed(out_dir, email, "export", str(exc))
         return done(email, False, error=str(exc), step="export")
-    return done(email, True, path=str(path), step="done")
+    return done(
+        email,
+        True,
+        path=str(path),
+        step="done",
+        cockpit_payload=cockpit_payload,
+        nine_router_payload=nine_router_payload,
+    )
 
 
 def export_bulk(
@@ -128,6 +141,8 @@ def export_bulk(
     workers: int = 2,
     on_progress=None,
     on_step=None,
+    cockpit_import: bool = False,
+    nine_router_import: bool = False,
 ) -> list[Outcome]:
     out = out_dir or DEFAULT_OUT
     workers = max(1, min(8, int(workers or 2)))
@@ -138,7 +153,16 @@ def export_bulk(
         email = peek_email(line)
         if on_step:
             on_step(email, "queued", index)
-        return export_one(line, fmt, out, proxy, on_step=on_step, index=index)
+        return export_one(
+            line,
+            fmt,
+            out,
+            proxy,
+            on_step=on_step,
+            index=index,
+            cockpit_import=cockpit_import,
+            nine_router_import=nine_router_import,
+        )
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futs = {pool.submit(run_line, index, line): (index, line) for index, line in enumerate(jobs)}

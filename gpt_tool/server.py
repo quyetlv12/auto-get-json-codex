@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -11,10 +13,12 @@ import uuid
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib import error, request
+from urllib.parse import urlencode, urlparse
 
 from gpt_tool.convert import FORMATS
 from gpt_tool.export import convert_bulk, export_bulk, outcome_dict
+from gpt_tool.redaction import redact
 
 SOURCE_ROOT = Path(__file__).resolve().parent.parent
 
@@ -34,6 +38,7 @@ HOST = "127.0.0.1"
 PORT = int(os.environ.get("GPT_TOOL_PORT", "8765"))
 
 _jobs: dict[str, dict] = {}
+_cockpit_imports: dict[str, list[object]] = {}
 _lock = threading.Lock()
 MAX_ARTIFACT_BYTES = 5 * 1024 * 1024
 
@@ -84,10 +89,146 @@ def _public_job(job: dict) -> dict:
     public = {key: value for key, value in job.items() if key != "results"}
     public["results"] = []
     for result in job.get("results") or []:
-        item = {key: value for key, value in result.items() if key != "path"}
+        item = {
+            key: value
+            for key, value in result.items()
+            if key not in {"path", "cockpit_payload", "nine_router_payload"}
+        }
         item["copyable"] = bool(result.get("ok") and result.get("path"))
         public["results"].append(item)
     return public
+
+
+def _take_cockpit_import(token: str) -> list[object] | None:
+    with _lock:
+        return _cockpit_imports.pop(token, None)
+
+
+def _open_url(url: str) -> None:
+    if sys.platform == "win32":
+        os.startfile(url)  # type: ignore[attr-defined]
+        return
+    command = "open" if sys.platform == "darwin" else "xdg-open"
+    result = subprocess.run([command, url], check=False)
+    if result.returncode:
+        raise OSError("Không thể mở Cockpit Tools")
+
+
+def _queue_cockpit_import(bundle: list[object], base_url: str) -> int:
+    token = uuid.uuid4().hex
+    with _lock:
+        _cockpit_imports[token] = bundle
+    import_url = f"{base_url}/api/cockpit/{token}"
+    deep_link = "cockpit-tools://provider-import?" + urlencode(
+        {"platform": "codex", "import_url": import_url, "auto_import": "true"}
+    )
+    try:
+        _open_url(deep_link)
+    except Exception:
+        _take_cockpit_import(token)
+        raise
+    return len(bundle)
+
+
+def _send_job_to_cockpit(job_id: str, base_url: str) -> None:
+    with _lock:
+        job = _jobs[job_id]
+        results = list(job.get("results") or [])
+    results.sort(key=lambda item: item.get("index") if item.get("index") is not None else 10**9)
+    bundle = [item["cockpit_payload"] for item in results if item.get("ok") and item.get("cockpit_payload")]
+    if not bundle:
+        return
+    try:
+        count = _queue_cockpit_import(bundle, base_url)
+    except Exception as exc:
+        with _lock:
+            job["cockpit"].update(error=redact(str(exc)), sent=False)
+        return
+    with _lock:
+        job["cockpit"].update(count=count, sent=True)
+        for item in job["results"]:
+            if item.get("ok") and item.get("cockpit_payload"):
+                item["cockpit_sent"] = True
+
+
+def _nine_router_cli_token(data_dir: Path | None = None) -> str:
+    if data_dir is None:
+        configured = os.environ.get("NINE_ROUTER_DATA_DIR")
+        if configured:
+            data_dir = Path(configured).expanduser()
+        elif sys.platform == "win32":
+            data_dir = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "9router"
+        else:
+            data_dir = Path.home() / ".9router"
+    try:
+        machine_id = (data_dir / "machine-id").read_text(encoding="utf-8").strip()
+        secret = (data_dir / "auth" / "cli-secret").read_text(encoding="utf-8").strip()
+    except OSError as exc:
+        raise RuntimeError("Không tìm thấy xác thực cục bộ của 9Router; hãy mở 9Router trước") from exc
+    if not machine_id or not secret:
+        raise RuntimeError("Xác thực cục bộ của 9Router không hợp lệ")
+    return hashlib.sha256(f"{machine_id}9r-cli-auth{secret}".encode()).hexdigest()[:16]
+
+
+def _import_nine_router(bundle: list[object]) -> dict:
+    endpoint = "http://127.0.0.1:20128/api/oauth/codex/bulk-import"
+    body = json.dumps({"accounts": bundle}, ensure_ascii=False).encode()
+    req = request.Request(
+        endpoint,
+        data=body,
+        method="POST",
+        headers={"Content-Type": "application/json", "x-9r-cli-token": _nine_router_cli_token()},
+    )
+    try:
+        with request.urlopen(req, timeout=5) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except error.HTTPError as exc:
+        if exc.code == 404:
+            raise RuntimeError("9Router cần phiên bản 0.4.80 trở lên") from exc
+        raise RuntimeError(f"9Router từ chối yêu cầu (HTTP {exc.code})") from exc
+    except (error.URLError, TimeoutError) as exc:
+        raise RuntimeError("Không kết nối được 9Router tại 127.0.0.1:20128") from exc
+    except (UnicodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError("9Router trả về dữ liệu không hợp lệ") from exc
+    if not isinstance(result, dict) or not isinstance(result.get("results"), list):
+        raise RuntimeError("9Router trả về dữ liệu không hợp lệ")
+    return result
+
+
+def _send_job_to_nine_router(job_id: str) -> None:
+    with _lock:
+        job = _jobs[job_id]
+        targets = [
+            item
+            for item in job.get("results") or []
+            if item.get("ok") and item.get("nine_router_payload")
+        ]
+    targets.sort(key=lambda item: item.get("index") if item.get("index") is not None else 10**9)
+    if not targets:
+        return
+    try:
+        response = _import_nine_router([item["nine_router_payload"] for item in targets])
+    except Exception as exc:
+        message = redact(str(exc))
+        with _lock:
+            job["nine_router"].update(error=message, sent=False)
+            for item in targets:
+                item["nine_router_error"] = message
+        return
+
+    api_results = {item.get("index"): item for item in response["results"] if isinstance(item, dict)}
+    with _lock:
+        for index, item in enumerate(targets):
+            imported = api_results.get(index, {})
+            if imported.get("ok"):
+                item["nine_router_sent"] = True
+            else:
+                item["nine_router_error"] = redact(str(imported.get("error") or "Không thể thêm vào 9Router"))
+        success = sum(1 for item in targets if item.get("nine_router_sent"))
+        failed = len(targets) - success
+        job["nine_router"].update(count=success, failed=failed, sent=success > 0)
+        if failed:
+            job["nine_router"]["error"] = f"9Router: {failed} tài khoản thêm thất bại"
 
 
 def _completed_job(outcomes: list) -> dict:
@@ -126,10 +267,18 @@ def _read_json(handler: BaseHTTPRequestHandler) -> dict:
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:
         if sys.stderr is not None:
-            sys.stderr.write("gui: " + (fmt % args) + "\n")
+            message = re.sub(r"/api/cockpit/[A-Za-z0-9_-]+", "/api/cockpit/[redacted]", fmt % args)
+            sys.stderr.write("gui: " + message + "\n")
 
     def do_GET(self) -> None:  # noqa: N802
         path = urlparse(self.path).path
+        if path.startswith("/api/cockpit/"):
+            bundle = _take_cockpit_import(path.rsplit("/", 1)[-1])
+            if bundle is None:
+                _json(self, 404, {"error": "import bundle not found"})
+                return
+            _json(self, 200, bundle)
+            return
         if path == "/api/health":
             _json(self, 200, {"ok": True, "formats": list(FORMATS)})
             return
@@ -209,8 +358,11 @@ class Handler(BaseHTTPRequestHandler):
             lines = (body.get("lines") or "").splitlines()
             proxy = (body.get("proxy") or "").strip() or None
             workers = max(1, min(8, int(body.get("workers") or 2)))
+            cockpit_import = body.get("cockpit_import") is True
+            nine_router_import = body.get("nine_router_import") is True
             job_id = uuid.uuid4().hex[:12]
             jobs = [ln for ln in lines if ln.strip() and not ln.strip().startswith("#")]
+            base_url = f"http://{HOST}:{self.server.server_address[1]}"
             with _lock:
                 _jobs[job_id] = {
                     "id": job_id,
@@ -220,6 +372,14 @@ class Handler(BaseHTTPRequestHandler):
                     "total": len(jobs),
                     "workers": workers,
                     "error": None,
+                    "cockpit": {"enabled": cockpit_import, "sent": False, "count": 0, "error": None},
+                    "nine_router": {
+                        "enabled": nine_router_import,
+                        "sent": False,
+                        "count": 0,
+                        "failed": 0,
+                        "error": None,
+                    },
                 }
 
             def run() -> None:
@@ -237,7 +397,21 @@ class Handler(BaseHTTPRequestHandler):
                         _jobs[job_id]["results"].append(outcome_dict(outcome))
 
                 try:
-                    export_bulk(lines, fmt, OUT, proxy, workers, on_progress, on_step)
+                    export_bulk(
+                        lines,
+                        fmt,
+                        OUT,
+                        proxy,
+                        workers,
+                        on_progress,
+                        on_step,
+                        cockpit_import=cockpit_import,
+                        nine_router_import=nine_router_import,
+                    )
+                    if cockpit_import:
+                        _send_job_to_cockpit(job_id, base_url)
+                    if nine_router_import:
+                        _send_job_to_nine_router(job_id)
                 except Exception as exc:
                     with _lock:
                         _jobs[job_id]["error"] = str(exc)
