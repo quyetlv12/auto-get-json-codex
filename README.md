@@ -64,6 +64,8 @@ Chạy trong PowerShell trên Windows:
 ./scripts/build_windows.ps1
 ```
 
-Kết quả: `dist/GPT-Tool-Windows.zip`. Giải nén toàn bộ thư mục rồi chạy `GPT-Tool.exe`; Windows dùng Nuitka standalone để tránh bootloader tự giải nén của PyInstaller one-file và giảm cảnh báo antivirus heuristic.
+Kết quả: `dist/GPT-Tool.exe`. Đây là một file duy nhất; có thể chép sang máy Windows khác và chạy trực tiếp, không cần cài Python hoặc giữ thư mục DLL bên cạnh.
+
+Nếu thông báo lỗi nhắc tới `_internal\\python311.dll`, đó là bản PyInstaller cũ. Xóa file/thư mục cũ và dùng `GPT-Tool.exe` mới.
 
 GitHub Actions `Build desktop apps` tự build cả Windows và macOS khi push nhánh `develop`. Bản desktop lưu JSON tại `~/GPT-Tool/out` để không ghi dữ liệu vào bên trong app bundle.

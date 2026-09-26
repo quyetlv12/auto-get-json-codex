@@ -6,7 +6,7 @@ Set-Location $Root
 $Python = if ($env:PYTHON_BIN) { $env:PYTHON_BIN } else { "python" }
 & $Python -m pip install -q -U -r requirements.txt -r requirements-build.txt
 & $Python -m nuitka `
-    "--mode=standalone" `
+    "--mode=onefile" `
     "--assume-yes-for-downloads" `
     "--windows-console-mode=disable" `
     "--output-dir=dist" `
@@ -19,13 +19,7 @@ $Python = if ($env:PYTHON_BIN) { $env:PYTHON_BIN } else { "python" }
     "--product-version=1.0.0.0" `
     "gpt_tool/server.py"
 
-if (Test-Path "dist\GPT-Tool") {
-    Remove-Item "dist\GPT-Tool" -Recurse -Force
+if (-not (Test-Path "dist\GPT-Tool.exe")) {
+    throw "Build completed without dist\GPT-Tool.exe"
 }
-Move-Item "dist\server.dist" "dist\GPT-Tool"
-
-if (-not (Test-Path "dist\GPT-Tool\GPT-Tool.exe")) {
-    throw "Build completed without dist\GPT-Tool\GPT-Tool.exe"
-}
-Compress-Archive -Path "dist\GPT-Tool" -DestinationPath "dist\GPT-Tool-Windows.zip" -CompressionLevel Optimal -Force
-Write-Host "Built: $Root\dist\GPT-Tool-Windows.zip"
+Write-Host "Built: $Root\dist\GPT-Tool.exe"
