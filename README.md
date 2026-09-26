@@ -64,6 +64,6 @@ Chạy trong PowerShell trên Windows:
 ./scripts/build_windows.ps1
 ```
 
-Kết quả: `dist/GPT-Tool.exe`.
+Kết quả: `dist/GPT-Tool-Windows.zip`. Giải nén toàn bộ thư mục rồi chạy `GPT-Tool.exe`; bản one-folder tránh cơ chế tự giải nén của one-file, giúp giảm cảnh báo antivirus heuristic.
 
 GitHub Actions `Build desktop apps` tự build cả Windows và macOS khi push nhánh `develop`. Bản desktop lưu JSON tại `~/GPT-Tool/out` để không ghi dữ liệu vào bên trong app bundle.

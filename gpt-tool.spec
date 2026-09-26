@@ -64,13 +64,20 @@ else:
     exe = EXE(
         pyz,
         a.scripts,
-        a.binaries,
-        a.datas,
         [],
+        exclude_binaries=True,
         name="GPT-Tool",
         debug=False,
         bootloader_ignore_signals=False,
         strip=False,
         upx=False,
         console=False,
+    )
+    windows_bundle = COLLECT(
+        exe,
+        a.binaries,
+        a.datas,
+        strip=False,
+        upx=False,
+        name="GPT-Tool",
     )

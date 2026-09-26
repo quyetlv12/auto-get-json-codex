@@ -19,7 +19,7 @@ jobs:
           - name: Windows EXE
             os: windows-latest
             artifact: GPT-Tool-Windows
-            path: dist/GPT-Tool.exe
+            path: dist/GPT-Tool-Windows.zip
           - name: macOS App
             os: macos-14
             artifact: GPT-Tool-macOS-Intel
@@ -50,7 +50,7 @@ jobs:
         run: |
           $env:GPT_TOOL_PORT = "8877"
           $env:GPT_TOOL_DATA_DIR = Join-Path $env:RUNNER_TEMP "GPT-Tool"
-          $process = Start-Process -FilePath "dist\GPT-Tool.exe" -PassThru
+          $process = Start-Process -FilePath "dist\GPT-Tool\GPT-Tool.exe" -PassThru
           $healthy = $false
           try {
             for ($attempt = 0; $attempt -lt 30; $attempt++) {

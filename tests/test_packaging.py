@@ -34,6 +34,19 @@ def test_frozen_app_never_attempts_runtime_pip_install(monkeypatch) -> None:
     assert calls == []
 
 
+def test_windows_build_uses_portable_folder_instead_of_onefile() -> None:
+    root = Path(__file__).parents[1]
+    windows_spec = (root / "gpt-tool.spec").read_text(encoding="utf-8").split("else:", 1)[1]
+    build_script = (root / "scripts" / "build_windows.ps1").read_text(encoding="utf-8")
+    workflow = (root / ".github" / "workflows" / "build-desktop.yml").read_text(encoding="utf-8")
+
+    assert "exclude_binaries=True" in windows_spec
+    assert "windows_bundle = COLLECT(" in windows_spec
+    assert 'dist\\GPT-Tool\\GPT-Tool.exe' in build_script
+    assert 'dist\\GPT-Tool\\GPT-Tool.exe' in workflow
+    assert "path: dist/GPT-Tool-Windows.zip" in workflow
+
+
 def test_windowed_server_logs_safely_without_standard_error(monkeypatch) -> None:
     handler = object.__new__(server.Handler)
     monkeypatch.setattr(server.sys, "stderr", None)

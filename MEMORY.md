@@ -60,3 +60,8 @@
 - Added same-origin job-stop API protection, cancelled row/progress states, and cancellation tests; verified the full three-state UI flow (`Dừng` → `Đang dừng` → `Đã dừng`), live server continuity, syntax checks, and all 33 tests.
 - Reordered the three destinations to Cockpit → 9router → sub2api while keeping Cockpit as the default; verified the rendered order, selected state, JavaScript/Python syntax, and all 33 tests.
 - Moved job cancellation into the primary action: `Chạy tool` now becomes the red `Dừng tiến trình` button while an export is active, shows `Đang dừng...` after cancellation is requested, and returns to its run state when finished; removed the duplicate Monitor stop button and verified all 33 tests plus the live button states.
+- Rebuilt desktop artifacts from commit `825cc23`: GitHub Actions Windows and macOS jobs both passed, the Windows PE32+ executable and macOS app/ZIP were saved under `dist/`, archive digests matched GitHub, and the macOS bundle passed a live `/api/health` smoke test plus code-signature verification.
+
+## 2026-09-26
+
+- Packaged the latest Apple Silicon app as `dist/GPT-Tool-macOS.dmg` with a standard `/Applications` drag target; verified the disk image checksum, mounted contents, app signature, bundled UI, and a live `/api/health` response from the app inside the mounted DMG.
