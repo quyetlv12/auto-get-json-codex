@@ -34,17 +34,29 @@ def test_frozen_app_never_attempts_runtime_pip_install(monkeypatch) -> None:
     assert calls == []
 
 
-def test_windows_build_uses_portable_folder_instead_of_onefile() -> None:
+def test_windows_build_uses_nuitka_standalone_instead_of_pyinstaller() -> None:
     root = Path(__file__).parents[1]
-    windows_spec = (root / "gpt-tool.spec").read_text(encoding="utf-8").split("else:", 1)[1]
     build_script = (root / "scripts" / "build_windows.ps1").read_text(encoding="utf-8")
     workflow = (root / ".github" / "workflows" / "build-desktop.yml").read_text(encoding="utf-8")
 
-    assert "exclude_binaries=True" in windows_spec
-    assert "windows_bundle = COLLECT(" in windows_spec
+    assert "-m nuitka" in build_script
+    assert '"--mode=standalone"' in build_script
+    assert '"--windows-console-mode=disable"' in build_script
+    assert '"--include-data-dir=web=web"' in build_script
     assert 'dist\\GPT-Tool\\GPT-Tool.exe' in build_script
     assert 'dist\\GPT-Tool\\GPT-Tool.exe' in workflow
     assert "path: dist/GPT-Tool-Windows.zip" in workflow
+
+
+def test_nuitka_compiled_app_never_attempts_runtime_pip_install(monkeypatch) -> None:
+    calls: list[tuple[str, ...]] = []
+    monkeypatch.setattr(ensure_deps, "__compiled__", object(), raising=False)
+    monkeypatch.setattr(ensure_deps, "chrome_supported", lambda: False)
+    monkeypatch.setattr(ensure_deps, "_pip", lambda *args: calls.append(args))
+
+    ensure_deps.ensure_deps()
+
+    assert calls == []
 
 
 def test_windowed_server_logs_safely_without_standard_error(monkeypatch) -> None:

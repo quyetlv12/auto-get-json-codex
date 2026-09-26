@@ -31,8 +31,9 @@ def _runtime_paths(*, frozen: bool, bundle_root: Path, home: Path) -> tuple[Path
     return web, bundle_root / "out"
 
 
-FROZEN = bool(getattr(sys, "frozen", False))
-BUNDLE_ROOT = Path(getattr(sys, "_MEIPASS", SOURCE_ROOT))
+FROZEN = bool(getattr(sys, "frozen", False) or "__compiled__" in globals())
+COMPILED_ROOT = Path(getattr(globals().get("__compiled__"), "containing_dir", SOURCE_ROOT))
+BUNDLE_ROOT = Path(getattr(sys, "_MEIPASS", COMPILED_ROOT))
 WEB, OUT = _runtime_paths(frozen=FROZEN, bundle_root=BUNDLE_ROOT, home=Path.home())
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("GPT_TOOL_PORT", "8765"))

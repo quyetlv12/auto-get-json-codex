@@ -38,7 +38,7 @@ def chrome_supported() -> bool:
 
 
 def ensure_deps() -> None:
-    if getattr(sys, "frozen", False):
+    if getattr(sys, "frozen", False) or "__compiled__" in globals():
         return
     missing = False
     try:
