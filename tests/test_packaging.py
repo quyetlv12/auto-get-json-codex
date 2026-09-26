@@ -59,11 +59,13 @@ def test_nuitka_compiled_app_never_attempts_runtime_pip_install(monkeypatch) -> 
     assert calls == []
 
 
-def test_nuitka_onefile_loads_web_assets_from_its_extracted_root() -> None:
+def test_nuitka_onefile_loads_web_assets_from_its_extracted_root(tmp_path) -> None:
     root = Path(__file__).parents[1]
     server_source = (root / "gpt_tool" / "server.py").read_text(encoding="utf-8")
     workflow = (root / ".github" / "workflows" / "build-desktop.yml").read_text(encoding="utf-8")
 
+    assert server._module_root(tmp_path / "server.py", compiled=True) == tmp_path
+    assert server._module_root(tmp_path / "gpt_tool" / "server.py", compiled=False) == tmp_path
     assert "containing_dir" not in server_source
     assert 'BUNDLE_ROOT = Path(getattr(sys, "_MEIPASS", SOURCE_ROOT))' in server_source
     assert 'Invoke-WebRequest "http://127.0.0.1:8877/"' in workflow

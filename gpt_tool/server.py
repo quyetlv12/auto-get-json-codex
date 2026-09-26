@@ -20,7 +20,11 @@ from gpt_tool.convert import FORMATS
 from gpt_tool.export import convert_bulk, export_bulk, outcome_dict
 from gpt_tool.redaction import redact
 
-SOURCE_ROOT = Path(__file__).resolve().parent.parent
+def _module_root(module_file: Path, *, compiled: bool) -> Path:
+    return module_file.parent if compiled else module_file.parent.parent
+
+
+SOURCE_ROOT = _module_root(Path(__file__).resolve(), compiled="__compiled__" in globals())
 
 
 def _runtime_paths(*, frozen: bool, bundle_root: Path, home: Path) -> tuple[Path, Path]:
