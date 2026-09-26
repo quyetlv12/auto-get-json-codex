@@ -59,6 +59,17 @@ def test_nuitka_compiled_app_never_attempts_runtime_pip_install(monkeypatch) -> 
     assert calls == []
 
 
+def test_nuitka_onefile_loads_web_assets_from_its_extracted_root() -> None:
+    root = Path(__file__).parents[1]
+    server_source = (root / "gpt_tool" / "server.py").read_text(encoding="utf-8")
+    workflow = (root / ".github" / "workflows" / "build-desktop.yml").read_text(encoding="utf-8")
+
+    assert "containing_dir" not in server_source
+    assert 'BUNDLE_ROOT = Path(getattr(sys, "_MEIPASS", SOURCE_ROOT))' in server_source
+    assert 'Invoke-WebRequest "http://127.0.0.1:8877/"' in workflow
+    assert 'shoptaikhoan - auto import' in workflow
+
+
 def test_windowed_server_logs_safely_without_standard_error(monkeypatch) -> None:
     handler = object.__new__(server.Handler)
     monkeypatch.setattr(server.sys, "stderr", None)

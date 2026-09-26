@@ -66,3 +66,4 @@
 
 - Packaged the latest Apple Silicon app as `dist/GPT-Tool-macOS.dmg` with a standard `/Applications` drag target; verified the disk image checksum, mounted contents, app signature, bundled UI, and a live `/api/health` response from the app inside the mounted DMG.
 - Replaced the Windows folder-based package with a single Nuitka onefile executable after users repeatedly ran an EXE without its `_internal/python311.dll` dependencies. The workflow now smoke-tests and publishes `dist/GPT-Tool.exe` directly; packaging tests enforce the self-contained artifact.
+- Fixed the onefile UI returning HTTP 404: Nuitka's `__compiled__.containing_dir` points beside the original EXE, while bundled data is extracted beside `__file__`. The runtime now uses `SOURCE_ROOT` for Nuitka and the Windows smoke test verifies both `/api/health` and the rendered root page.
