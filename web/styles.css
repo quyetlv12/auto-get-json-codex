@@ -79,8 +79,15 @@ textarea::placeholder, input::placeholder { color: var(--muted); }
 .helper-row b { color: var(--accent); font-family: var(--mono); font-weight: 500; }
 .secure-label { color: var(--muted); font-family: var(--mono); font-size: 12px; letter-spacing: 0.07em; text-transform: uppercase; white-space: nowrap; }
 .secure-label span { color: var(--accent); }
-.format-confirmation { display: flex; align-items: center; gap: 9px; width: fit-content; margin-top: 18px; padding: 9px 12px; border: 1px solid rgba(103, 214, 196, 0.28); border-radius: 8px; background: rgba(103, 214, 196, 0.08); color: var(--muted-strong); font-size: 14px; font-weight: 600; }
-.format-check { display: grid; width: 20px; height: 20px; flex: 0 0 20px; place-items: center; border-radius: 5px; background: var(--accent); color: var(--accent-ink); font-size: 14px; }
+.format-confirmation { display: flex; align-items: center; gap: 9px; width: fit-content; max-width: 100%; margin-top: 18px; padding: 9px 12px; border: 1px solid rgba(103, 214, 196, 0.28); border-radius: 8px; background: rgba(103, 214, 196, 0.08); color: var(--muted-strong); font-size: 14px; font-weight: 600; }
+.format-option { min-height: 44px; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-tap-highlight-color: transparent; transition: 180ms ease; }
+.format-option:hover { border-color: rgba(103, 214, 196, 0.45); background: rgba(103, 214, 196, 0.12); color: var(--ink); }
+.format-option input[type="checkbox"] { width: 20px; height: 20px; flex: 0 0 20px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.format-option input[type="checkbox"]:focus { box-shadow: none; }
+.format-option input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.format-option:has(input:focus-visible) { border-color: rgba(103, 214, 196, 0.72); box-shadow: 0 0 0 3px rgba(103, 214, 196, 0.14); }
+.format-option:has(input:not(:checked)) { border-color: var(--line); background: rgba(137, 168, 167, 0.06); color: var(--muted); }
+.format-option:has(input:not(:checked)):hover { border-color: var(--muted); color: var(--muted-strong); }
 .field { display: grid; gap: 8px; }
 .field label span { color: var(--muted); font-weight: 400; }
 input[type="text"], input[type="number"] { min-height: 50px; padding: 13px 14px; }

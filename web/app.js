@@ -4,12 +4,6 @@ const FORMATS = [
   ["sub2api", "sub2api"],
 ];
 
-const FORMAT_CONFIRMATION = {
-  sub2api: "Xuất JSON sub2api",
-  cockpit: "Tự nhập vào Cockpit",
-  "9router": "Tự thêm vào 9Router",
-};
-
 const STEP_LABEL = {
   queued: "đang chờ worker",
   parse: "đọc dòng",
@@ -39,6 +33,9 @@ function savePrefs() {
       format: fmt,
       proxy: document.getElementById("proxy").value,
       workers: clampWorkers(document.getElementById("workers").value),
+      cockpitImport: cockpitImport.checked,
+      nineRouterImport: nineRouterImport.checked,
+      sub2apiExport: sub2apiExport.checked,
     })
   );
 }
@@ -57,16 +54,25 @@ FORMATS.forEach(([id, label]) => {
 });
 
 const prefs = loadPrefs();
+const cockpitImport = document.getElementById("cockpit-import");
+const nineRouterImport = document.getElementById("nine-router-import");
+const sub2apiExport = document.getElementById("sub2api-export");
+cockpitImport.checked = prefs.cockpitImport !== false;
+nineRouterImport.checked = prefs.nineRouterImport !== false;
+sub2apiExport.checked = prefs.sub2apiExport !== false;
 const defaultFormat = FORMATS.some(([id]) => id === prefs.format) ? prefs.format : "cockpit";
 document.querySelector(`input[name="fmt"][value="${defaultFormat}"]`).checked = true;
 if (prefs.proxy) document.getElementById("proxy").value = prefs.proxy;
 document.getElementById("workers").value = clampWorkers(prefs.workers ?? document.getElementById("workers").value);
-updateFormatConfirmation();
+updateFormatOptions();
 document.getElementById("formats").addEventListener("change", () => {
-  updateFormatConfirmation();
+  updateFormatOptions();
   savePrefs();
 });
 document.getElementById("proxy").addEventListener("change", savePrefs);
+cockpitImport.addEventListener("change", savePrefs);
+nineRouterImport.addEventListener("change", savePrefs);
+sub2apiExport.addEventListener("change", savePrefs);
 document.getElementById("workers").addEventListener("change", () => {
   document.getElementById("workers").value = clampWorkers(document.getElementById("workers").value);
   savePrefs();
@@ -77,8 +83,11 @@ function selectedFormat() {
   return el ? el.value : "";
 }
 
-function updateFormatConfirmation() {
-  document.getElementById("format-confirmation-text").textContent = FORMAT_CONFIRMATION[selectedFormat()] || "";
+function updateFormatOptions() {
+  const format = selectedFormat();
+  document.getElementById("cockpit-import-option").hidden = format !== "cockpit";
+  document.getElementById("nine-router-import-option").hidden = format !== "9router";
+  document.getElementById("sub2api-export-option").hidden = format !== "sub2api";
 }
 
 const rows = new Map();
@@ -272,6 +281,11 @@ document.getElementById("run-export").addEventListener("click", async () => {
     setStatus("Chọn định dạng ở bước 1 trước khi chạy.", "err");
     return;
   }
+  if (format === "sub2api" && !sub2apiExport.checked) {
+    setStatus("Bật Xuất JSON sub2api hoặc chọn định dạng khác để chạy.", "err");
+    sub2apiExport.focus();
+    return;
+  }
   savePrefs();
   currentJobId = null;
   setRunButton(true);
@@ -286,8 +300,8 @@ document.getElementById("run-export").addEventListener("click", async () => {
       lines: document.getElementById("lines").value,
       proxy: document.getElementById("proxy").value,
       workers: clampWorkers(document.getElementById("workers").value),
-      cockpit_import: format === "cockpit",
-      nine_router_import: format === "9router",
+      cockpit_import: format === "cockpit" && cockpitImport.checked,
+      nine_router_import: format === "9router" && nineRouterImport.checked,
     }),
   });
   const data = await res.json();
