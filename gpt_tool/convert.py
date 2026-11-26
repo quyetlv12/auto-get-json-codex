@@ -15,6 +15,7 @@ FORMATS = (
     "cockpit",
     "9router",
     "codex",
+    "codex-json",
     "axonhub",
     "codexmanager",
 )
@@ -112,7 +113,10 @@ def _iso(value: Any) -> str | None:
         return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
     if isinstance(value, (int, float)):
         ms = value if value > 1e11 else value * 1000
-        return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).isoformat().replace("+00:00", "Z")
+        try:
+            return _iso(datetime.fromtimestamp(ms / 1000, tz=timezone.utc))
+        except (OverflowError, OSError, ValueError):
+            return None
     if isinstance(value, str):
         try:
             dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
@@ -253,15 +257,14 @@ def convert_record(record: dict[str, Any], now: datetime | None = None) -> dict[
     profile = openai_profile(payload)
     has_refresh = bool(refresh_token)
     access_token_expires_at = None if has_refresh else _unix_exp(payload)
-    expires_at = None
-    if not has_refresh:
-        expires_at = first_non_empty(
-            _iso(payload.get("exp")) if payload.get("exp") is not None else None,
-            _iso(record.get("expires")),
-            _iso(record.get("expiresAt")),
-            _iso(record.get("expired")),
-            _iso(record.get("expires_at")),
-        )
+    token_expires_at = first_non_empty(
+        _iso(payload.get("exp")),
+        _iso(record.get("expires")),
+        _iso(record.get("expiresAt")),
+        _iso(record.get("expired")),
+        _iso(record.get("expires_at")),
+    )
+    expires_at = None if has_refresh else token_expires_at
 
     email = first_non_empty(
         _nested(record, "user", "email"),
@@ -515,6 +518,16 @@ def convert_record(record: dict[str, Any], now: datetime | None = None) -> dict[
         "cpa": cpa,
         "cockpit": cockpit,
         "nineRouter": nine_router,
+        "codexJson": {
+            "type": "codex",
+            "email": email,
+            "account_id": chatgpt_account_id or account_id,
+            "access_token": access_token,
+            "refresh_token": refresh_token or "",
+            "id_token": input_id_token,
+            "expired": token_expires_at,
+            "last_refresh": _iso(record.get("last_refresh")) or exported_at,
+        },
         "codexAuthJson": {
             "auth_mode": "chatgpt",
             "OPENAI_API_KEY": None,
@@ -544,6 +557,8 @@ def emit_format(converted: dict[str, Any], fmt: str, now: datetime | None = None
         return converted["nineRouter"]
     if fmt == "codex":
         return converted["codexAuthJson"]
+    if fmt == "codex-json":
+        return converted["codexJson"]
     if fmt == "axonhub":
         return converted["axonHub"]
     if fmt == "codexmanager":

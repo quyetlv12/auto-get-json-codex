@@ -2,7 +2,7 @@ import re
 from pathlib import Path
 
 
-def test_ui_keeps_three_formats_and_defaults_to_cockpit() -> None:
+def test_ui_lists_export_formats_and_defaults_to_cockpit() -> None:
     source = (Path(__file__).parents[1] / "web" / "app.js").read_text(encoding="utf-8")
     html = (Path(__file__).parents[1] / "web" / "index.html").read_text(encoding="utf-8")
     formats_block = source.split("];", 1)[0]
@@ -11,6 +11,7 @@ def test_ui_keeps_three_formats_and_defaults_to_cockpit() -> None:
         ("cockpit", "Cockpit"),
         ("9router", "9router"),
         ("sub2api", "sub2api"),
+        ("codex-json", "Codex JSON"),
     ]
     assert 'const defaultFormat = FORMATS.some(([id]) => id === prefs.format) ? prefs.format : "cockpit";' in source
     assert 'cockpit_import: format === "cockpit" && cockpitImport.checked' in source

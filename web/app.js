@@ -2,6 +2,7 @@ const FORMATS = [
   ["cockpit", "Cockpit"],
   ["9router", "9router"],
   ["sub2api", "sub2api"],
+  ["codex-json", "Codex JSON"],
 ];
 
 const STEP_LABEL = {
