@@ -25,17 +25,23 @@ def test_copy_payload_returns_all_successful_accounts_as_array(tmp_path, monkeyp
     monkeypatch.setattr(server, "OUT", tmp_path)
     first = tmp_path / "first.json"
     second = tmp_path / "second.json"
+    invalid = tmp_path / "invalid.json"
     _write_json(first, {"account": 1})
     _write_json(second, {"account": 2})
+    invalid.write_text("{", encoding="utf-8")
     job = {
         "results": [
-            {"ok": True, "index": 0, "path": str(first)},
+            {"ok": True, "index": 3, "path": str(second)},
+            {"ok": True, "index": 0, "path": str(first), "nine_router_error": "import failed"},
             {"ok": False, "index": 1, "error": "failed"},
-            {"ok": True, "index": 2, "path": str(second)},
+            {"ok": True, "index": 2, "path": str(invalid)},
         ]
     }
 
     assert server._copy_payload(job, "all") == [{"account": 1}, {"account": 2}]
+
+    with pytest.raises(server.ArtifactError, match="Không có JSON khả dụng"):
+        server._copy_payload({"results": [job["results"][-1]]}, "all")
 
 
 def test_copy_payload_rejects_artifact_outside_output_directory(tmp_path, monkeypatch) -> None:

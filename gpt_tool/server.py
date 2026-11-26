@@ -80,7 +80,15 @@ def _copy_payload(job: dict, target: str) -> object:
         if not successful:
             raise ArtifactError("Chưa có JSON để sao chép")
         successful.sort(key=lambda item: item.get("index") if item.get("index") is not None else 10**9)
-        return [_artifact_payload(item) for item in successful]
+        payloads = []
+        for item in successful:
+            try:
+                payloads.append(_artifact_payload(item))
+            except ArtifactError:
+                continue
+        if not payloads:
+            raise ArtifactError("Không có JSON khả dụng để sao chép")
+        return payloads
     if not target.isdigit():
         raise ArtifactError("JSON không khả dụng")
     index = int(target)
